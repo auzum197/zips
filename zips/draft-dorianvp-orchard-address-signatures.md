@@ -1,5 +1,5 @@
     ZIP: Unassigned
-    Title: Orchard Address Signatures: Spend Authority and Receive Authority
+    Title: Orchard Address Signatures
     Owners: Darío Paz <dorianvp@auzum197.com>
     Status: Draft
     Category: Standards / Wallet
@@ -27,8 +27,7 @@ Orchard address
 :   An Orchard raw payment address $(\mathsf{d}, \mathsf{pk_d})$ as defined in
     § 5.6.4.2 ‘Orchard Raw Payment Addresses’ [^protocol-orchardpaymentaddrencoding],
     or the Orchard Receiver (Typecode $\mathtt{0x03}$) of a Unified Address
-    [^zip-0316]. The Orchard pool and the Ironwood pool both use the Orchard
-    protocol, and the same address can receive notes in either pool.
+    [^zip-0316].
 
 Spend authority
 :   Knowledge of the spend authorizing key $\mathsf{ask}$ for the full viewing key
@@ -55,8 +54,7 @@ Address signature
 
 Address signature circuit
 :   The Halo 2 circuit of the spend-authority scheme. It enforces the Address
-    signature statement defined in [Address signature statement]. The
-    receive-authority scheme has no circuit.
+    signature statement defined in [Address signature statement].
 
 
 # Abstract
