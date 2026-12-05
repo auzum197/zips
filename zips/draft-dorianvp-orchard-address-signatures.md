@@ -67,23 +67,17 @@ of the address. It consists of a randomized spend validating key $\mathsf{rk}$,
 a Halo 2 proof that $\mathsf{rk}$ is a randomization of the spend validating key
 of the address, and a RedPallas signature on the message under $\mathsf{rk}$.
 The proof uses a dedicated circuit whose constraints are a subset of those of the
-Orchard Action circuit, and it does not require a trusted setup. A signature is
-2,881 bytes.
+Orchard Action circuit. A signature is 2,881 bytes long.
 
 A receive-authority signature proves that the signer knows the incoming viewing
 key of the address. It is a Schnorr signature with base $\mathsf{g_d}$, in which
-the address is the public key. A signature is 65 bytes, does not require a
+the address is the public key. A signature is 65 bytes long, does not require a
 circuit, and can be produced by a watch-only wallet. It does not prove control of
-funds, because every party that has the viewing key can produce one.
+funds, because it can be produced by anyone having the viewing key.
 
 The two schemes use different encodings, hash personalizations, and text
 prefixes. A verifier decides which kind of authority it requires before it
 parses a signature.
-
-A signature of either scheme does not reveal the signer's keys, and the
-signatures that one wallet produces for different diversified addresses are
-unlinkable. Verification is off-chain, and this ZIP does not change any
-consensus rule.
 
 The spend-authority scheme is the Orchard counterpart of ZIP 304 [^zip-0304] for
 Sapling addresses. It can also be used as the optional address proof of ZIP 311
