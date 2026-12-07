@@ -79,21 +79,22 @@ The two schemes use different encodings, hash personalizations, and text
 prefixes. A verifier decides which kind of authority it requires before it
 parses a signature.
 
-The spend-authority scheme is the Orchard counterpart of ZIP 304 [^zip-0304] for
-Sapling addresses. It can also be used as the optional address proof of ZIP 311
-payment disclosures [^zip-0311].
+The spend-authority scheme does for Orchard addresses what ZIP 304 [^zip-0304]
+does for Sapling addresses. It is also designed to serve as the optional address
+proof in an Orchard version of ZIP 311 payment disclosures [^zip-0311].
 
 
 # Motivation
 
-Users have many reasons to prove control of an address that do not involve a
-payment: signing in to a service, confirming a withdrawal address with an
-exchange, publishing a donation address together with a verifiable connection to
-a known identity, or signing a statement. Transparent addresses have
-Bitcoin-style `signmessage`. Sapling addresses have ZIP 304 [^zip-0304], which
-has been a Draft since 2020 and which wallets have not implemented. Orchard
-addresses do not have an equivalent mechanism, although the Orchard and Ironwood
-pools, which both use Orchard addresses, contain most shielded funds.
+Users can prove control of a transparent address with Bitcoin-style
+`signmessage`, and of a Sapling address with ZIP 304 [^zip-0304]. Orchard
+addresses do not have an equivalent mechanism, even though the Ironwood pool,
+which uses Orchard addresses, contains most shielded funds.
+
+Such a proof is useful in many situations that do not involve a payment: signing
+in to a service, confirming a withdrawal address with an exchange, publishing a
+donation address together with a verifiable connection to a known identity, or
+signing a statement.
 
 Applications that require such a proof today depend on workarounds. Some ask the
 user for an on-chain payment with a memo, which requires a fee, is complete only
@@ -104,19 +105,12 @@ shielded address.
 
 ## Motivation for spend-authority signatures
 
-An earlier draft ZIP, in a pull request that is now closed [^pr-1154], proposed
-Orchard address signatures that reuse the Orchard Action circuit with a synthetic
-spend. The review of that pull request preferred a dedicated circuit that
-contains only the relevant subset of the Action circuit, because it gives smaller
-proofs and does not require a new parameter ceremony. This ZIP specifies that
-approach.
-
 A signature made with a full viewing key cannot replace the spend-authority
 scheme. Users give full viewing keys to watch-only wallets, auditors, and sync
-servers, and a signature that each of those parties can produce does not prove
-that the signer controls the funds.
+servers. A signature that each of those parties can produce does not prove
+that the signer controls funds sent to that address.
 
-Payment disclosures are a second application. ZIP 311 [^zip-0311] allows the
+Payment disclosures are another application. ZIP 311 [^zip-0311] allows the
 sender of a Sapling spend to add an optional payment address proof to a
 disclosure, and that proof is a ZIP 304 proof under the same $\mathsf{rk}$ as
 the spend. ZIP 311 does not yet support Orchard, and an address proof that it
@@ -125,16 +119,15 @@ designed to be that proof (see [Use with ZIP 311]).
 
 ## Motivation for receive-authority signatures
 
-Many off-chain proofs about an address only have to show that the signer can
-receive payments at it. A service that sends funds to a user wants assurance
-that the user will see them. A user who publishes a donation address wants to
-show that a later post was written by the same party. For many sign-in flows it
-is sufficient to associate a session with an address.
+An off-chain proof about an address does not always have to show spend
+authority. A service that sends funds to a user wants assurance that the user
+will see them. A user who publishes a donation address wants to show that a
+later post was written by the same party. A sign-in flow can be satisfied by
+associating a session with an address.
 
 A spend-authority signature can do all of this, but it has disadvantages. It
 requires the spending key, which watch-only wallets, cold-storage setups, and
-many server deployments do not have, and a hardware wallet user has to connect
-the device. Its proof is several kilobytes and takes seconds to create.
+many server deployments do not have.
 
 An on-chain payment that sends a code to the user's address in a memo proves the
 same receive authority. A receive-authority signature provides the same
@@ -144,10 +137,10 @@ view the address.
 
 # Privacy Implications
 
-An address signature of either scheme reveals the Orchard address that it was
-made for, and the message. It reveals no information about the signer's key
-material other than the statement that it proves, and it does not reveal the
-other diversified addresses of the same wallet.
+An address signature reveals the signed message and the signer's Orchard address.
+It reveals no information about the signer's key material other than the
+statement being proven, and it does not reveal the other diversified addresses
+of the same wallet.
 
 A party that does not have the wallet's viewing keys cannot link the signatures
 that the wallet produces for different diversified addresses.
@@ -160,9 +153,9 @@ signature.
 Signatures for the same address are linkable through the address, which the
 verifier needs for verification.
 
-A wallet reveals which addresses belong to it if it signs for an address that a
-requester supplied, or if it tells the requester that it cannot sign for that
-address. The rules in [Signer requirements] prevent this.
+A requester could ask a wallet to sign for a list of candidate addresses, and
+learn from the responses which of them belong to the wallet. The rules in
+[Signer requirements] prevent this.
 
 ## Privacy implications of spend-authority signatures
 
@@ -706,13 +699,12 @@ the signed data consistent with what is proven.
 
 ### Rationale for a dedicated circuit
 
-PR 1154 [^pr-1154] reuses the Action circuit with a synthetic note, which
+An alternative design reuses the Action circuit with a synthetic note, which
 requires no new circuit code. However, the Action statement includes a 32-level
 Merkle path, two note commitments, a nullifier, and a value commitment, and an
 address signature does not use any of them. A single-Action Orchard proof is
 4,992 bytes in the current `orchard` crate [^orchard-crate], which is a lower
-bound on the size of such a signature, and the cited draft estimates about 5,120
-bytes per signature.
+bound on the size of such a signature.
 
 The dedicated circuit keeps the two conditions that relate the spend key to the
 address and removes everything else. Halo 2 does not require a per-circuit
@@ -1119,8 +1111,6 @@ The Owner is the sole responsible author.
 [^slip-0044]: [SLIP-0044: Registered coin types for BIP-0044](https://github.com/satoshilabs/slips/blob/master/slip-0044.md)
 
 [^RFC4648]: [RFC 4648: The Base16, Base32, and Base64 Data Encodings](https://www.rfc-editor.org/rfc/rfc4648)
-
-[^pr-1154]: [zcash/zips pull request 1154 (closed): Orchard Address Signatures (draft)](https://github.com/zcash/zips/pull/1154)
 
 [^orchard-crate]: [orchard 0.14.0, src/circuit.rs](https://docs.rs/crate/orchard/0.14.0/source/src/circuit.rs)
 
