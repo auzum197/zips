@@ -11,7 +11,7 @@
 
 # Terminology
 
-The key words "MUST", "MUST NOT", "SHOULD", and "MAY" in this document are to be
+The key words "MUST", "MUST NOT", and "SHOULD" in this document are to be
 interpreted as described in BCP 14 [^BCP14] when, and only when, they appear in
 all capitals.
 
@@ -35,26 +35,13 @@ Spend authority
 
 Receive authority
 :   Knowledge of the Orchard incoming viewing key $\mathsf{ivk}$ that derives an
-    Orchard address [^protocol-orchardkeycomponents]. Any party that has the
-    address's incoming viewing key, full viewing key, unified incoming or full
-    viewing key [^zip-0316], or spending key has receive authority.
-
-Spend-authority signature
-:   The output of the signing algorithm in [Spend-authority signing]: a tuple
-    $(\mathsf{version}, \mathsf{rk}, \sigma, \pi)$ that binds a message to an
-    Orchard address and proves control of the spend authorizing key.
-
-Receive-authority signature
-:   The output of the signing algorithm in [Receive-authority signing]: a tuple
-    $(\mathsf{version}, R, s)$ that binds a message to an Orchard address and
-    proves knowledge of the address's incoming viewing key.
-
-Address signature
-:   A spend-authority signature or a receive-authority signature.
+    Orchard address [^protocol-orchardkeycomponents]. Any party with the incoming
+    viewing key, full viewing key, unified viewing key [^zip-0316], or spending
+    key has receive authority.
 
 Address signature circuit
-:   The Halo 2 circuit of the spend-authority scheme. It enforces the Address
-    signature statement defined in [Address signature statement].
+:   The Halo 2 circuit of the spend-authority scheme that proves the
+    [Address signature statement].
 
 
 # Abstract
@@ -62,194 +49,109 @@ Address signature circuit
 This ZIP specifies two signature schemes that bind a message to an Orchard
 address without an on-chain transaction.
 
-A spend-authority signature proves that the signer controls the spend authority
-of the address. It consists of a randomized spend validating key $\mathsf{rk}$,
-a Halo 2 proof that $\mathsf{rk}$ is a randomization of the spend validating key
-of the address, and a RedPallas signature on the message under $\mathsf{rk}$.
-The proof uses a dedicated circuit whose constraints are a subset of those of the
-Orchard Action circuit. A signature is 2,881 bytes long.
+A spend-authority signature proves spend authority for an address, serving the
+same role for Orchard addresses as ZIP 304 [^zip-0304] serves for Sapling
+addresses. It consists of a randomized spend validating key $\mathsf{rk}$, a
+Halo 2 proof that $\mathsf{rk}$ is a randomization of the address's spend
+validating key, and a RedPallas signature on the message under $\mathsf{rk}$.
+The proof uses a dedicated Halo 2 circuit that proves a subset of the Orchard
+Action statement's conditions. A signature is 2,881 bytes long.
 
-A receive-authority signature proves that the signer knows the incoming viewing
-key of the address. It is a Schnorr signature with base $\mathsf{g_d}$, in which
-the address is the public key. A signature is 65 bytes long, does not require a
-circuit, and can be produced by a watch-only wallet. It does not prove control of
-funds, because it can be produced by anyone having the viewing key.
-
-The spend-authority scheme does for Orchard addresses what ZIP 304 [^zip-0304]
-does for Sapling addresses. It is also designed to serve as the optional address
-proof in an Orchard version of ZIP 311 payment disclosures [^zip-0311].
+A receive-authority signature proves knowledge of the incoming viewing key for
+an address. It is a Schnorr signature using the address's diversified base
+$\mathsf{g_d}$ and public key $\mathsf{pk_d}$. A signature is 65 bytes long,
+does not require a circuit, and can be produced by a watch-only wallet. It does
+not prove spend authority, because anyone with the incoming viewing key can
+produce one.
 
 
 # Motivation
 
 Users can prove control of a transparent address with Bitcoin-style
 `signmessage`, and of a Sapling address with ZIP 304 [^zip-0304]. Orchard
-addresses do not have an equivalent mechanism, even though the Ironwood pool,
-which uses Orchard addresses, contains most shielded funds.
+addresses do not have an equivalent mechanism, even though the Ironwood pool
+[^zip-0229], which uses Orchard addresses, contains most shielded funds.
 
-Such a proof is useful in many situations that do not involve a payment: signing
-in to a service, confirming a withdrawal address with an exchange, publishing a
-donation address together with a verifiable connection to a known identity, or
-signing a statement.
+Off-chain address proofs are useful in situations that do not involve a payment:
+signing in to a service, confirming a withdrawal address with an exchange,
+publishing a donation address with a verifiable link to a known identity, or
+signing a statement. Today, applications rely on workarounds such as an on-chain
+payment with a memo (which requires a fee, block confirmation, and on-chain
+footprint for every proof) or a signature from a transparent or unrelated key
+(which proves nothing about a shielded address).
 
-Applications that require such a proof today depend on workarounds. Some ask the
-user for an on-chain payment with a memo, which requires a fee, is complete only
-after a block is mined, and puts a transaction on chain for every proof. Others
-ask for a signature from a transparent address, or from a key that is unrelated
-to any Zcash address, and such a signature does not prove anything about a
-shielded address.
+A viewing key cannot authorize spends and may be shared with watch-only wallets,
+auditors, or sync servers. Proving the ability to spend from an address requires
+a spend-authority signature. The spend-authority scheme is also intended to
+serve as the optional address proof in a future Orchard version of ZIP 311
+payment disclosures [^zip-0311].
 
-## Motivation for spend-authority signatures
-
-A signature made with a full viewing key cannot replace the spend-authority
-scheme. Users give full viewing keys to watch-only wallets, auditors, and sync
-servers. A signature that each of those parties can produce does not prove
-that the signer controls funds sent to that address.
-
-Payment disclosures are another application. ZIP 311 [^zip-0311] does not yet
-support Orchard, and the spend-authority scheme is designed to be its optional
-address proof (see [Use with ZIP 311]).
-
-## Motivation for receive-authority signatures
-
-An off-chain proof about an address does not always have to show spend
-authority. A service that sends funds to a user wants assurance that the user
-will see them. A user who publishes a donation address wants to show that a
-later post was written by the same party. A sign-in flow can be satisfied by
-associating a session with an address.
-
-A spend-authority signature can do all of this, but it has disadvantages. It
-requires the spending key, which watch-only wallets and cold-storage setups do
-not have, and which a server deployment may consider a risk to keep.
-
-An on-chain payment that sends a code to the user's address in a memo proves the
-same receive authority. A receive-authority signature provides the same
-assurance as that round trip, off-chain, in 65 bytes, and with any key that can
-view the address.
+An off-chain proof about an address does not always need to show spend
+authority. Confirming that a recipient can receive funds, linking a later post
+to a published donation address, or binding a sign-in session to an address only
+requires receive authority. Requiring the spending key excludes watch-only
+wallets and servers that do not hold spending keys, and forces unnecessary access
+to cold storage. With a challenge included in the message, a receive-authority
+signature provides the same assurance as an on-chain memo challenge in 65 bytes
+off-chain.
 
 
 # Privacy Implications
 
-An address signature reveals the signed message and the signer's Orchard address.
-It reveals no information about the signer's key material other than the
-statement being proven, and it does not reveal the other diversified addresses
-of the same wallet.
+Verifying an address signature requires revealing the signed message and the
+signer's Orchard address (only the Orchard Receiver when derived from a Unified
+Address). The signature itself reveals no other information about the signer's
+key material or other diversified addresses of the same wallet.
 
-A signature for a Unified Address reveals its Orchard Receiver and does not
-reveal its other Receivers.
+For spend-authority signatures, deriving the randomized spend validating key
+with a fresh randomizer for each signature prevents a party without the wallet's
+viewing keys from linking signatures across different diversified addresses.
 
-A requester could ask a wallet to sign for a list of candidate addresses, and
-learn from the responses which of them belong to the wallet. The rules in
-[Signer requirements] prevent this.
+For receive-authority signatures, any party holding the incoming viewing key can
+produce signatures for any address derived from that key that are
+indistinguishable from the wallet owner's.
 
-## Privacy implications of spend-authority signatures
-
-Because $\mathsf{rk}$ is randomized again for each signature, a party that does
-not have the wallet's viewing keys cannot link the wallet's signatures for
-different diversified addresses. This depends on each $\alpha$ being
-used for only one signature (see [Spend-authority signing]).
-
-## Privacy implications of receive-authority signatures
-
-A party that has the viewing key can produce signatures that are
-indistinguishable from the wallet owner's. Giving a viewing key to another party
-therefore also gives that party the ability to produce receive-authority
-signatures for the wallet's addresses.
-
-A hardware wallet gives its viewing keys to the software on the host. Untrusted
-software on the host can then produce receive-authority signatures for the
-addresses of a hardware wallet without the device.
+A requester could ask a wallet to sign for a list of candidate addresses and
+learn from the responses which of them belong to the wallet. The wallet rules in
+[Signer and verifier requirements] mitigate this probing attack.
 
 
 # Requirements
 
-## Requirements for both schemes
-
-Non-malleability: it is infeasible to derive a new valid signature from
-existing signatures, for the same or for a different message or address.
-
-Key privacy: a signature reveals no information about the signer's key material
-other than the statement that it proves.
-
-Diversifier unlinkability: a party that does not have the signer's viewing keys
-cannot distinguish signatures for two addresses of one wallet from signatures
-for addresses of two different wallets.
-
-Scheme separation: a signature of one scheme is not valid as a signature of the
-other scheme, and a parsing error cannot cause a verifier to accept a
-receive-authority signature as a spend-authority signature.
-
-Deployment: the schemes require neither a trusted setup nor a consensus change,
-and they can be deployed as a library release.
-
-## Requirements for the spend-authority scheme
-
-Completeness: an honest party that has an Orchard spending key can produce a
-signature that verifies for any message and for any Orchard address derived from
-that key, in the external or the internal scope.
-
-Unforgeability: without spend authority for an address, it is infeasible to
-produce a signature that verifies for that address and for a message that the
-signer did not sign. This applies even to an adversary that has the full viewing
-key and can obtain signatures on messages of its choice.
-
-Domain separation: a spend-authority signature is not valid as a transaction
-authorization, as a signature on a different network, or as a signature of a
-different version of this scheme, and vice versa.
-
-Split signing: proving and signing can be performed by different devices, as for
-transactions. A hardware wallet can then keep $\mathsf{ask}$ while another
-device creates the proof. The signing device also has the full viewing key.
-
-## Requirements for the receive-authority scheme
-
-Completeness: any party that has the incoming viewing key of an address can
-produce a signature that verifies for that address and for any message, in the
-external or the internal scope.
-
-Unforgeability: without the incoming viewing key of an address, it is infeasible
-to produce a signature that verifies for that address and for a message that was
-not signed with that key, even after seeing signatures on chosen messages for
-other addresses of the same key.
-
-Domain separation: a receive-authority signature is not valid as a
-spend-authority signature, a RedPallas signature, a signature on a different
-network, or a signature of a different version of this scheme, and vice versa.
-
-Proof system: signing and verification do not require a zero-knowledge proof.
+* **Completeness:** Any party with the spending key (for spend authority) or
+  incoming viewing key (for receive authority) can produce a valid signature for
+  any message and any Orchard address derived from that key, in either the
+  external or internal scope.
+* **Unforgeability:** Without spend authority, forging a spend-authority
+  signature is infeasible even given the full viewing key and chosen-message
+  signatures. Without $\mathsf{ivk}$, forging a receive-authority signature is
+  infeasible even after observing chosen-message signatures for the same or
+  other addresses derived from that key.
+* **Non-malleability:** Without the signing key, it is infeasible to derive a
+  distinct valid signature encoding for the same address and message from an
+  existing signature.
+* **Key privacy and diversifier unlinkability:** A signature reveals no key
+  material beyond the proven statement. Without the signer's viewing keys,
+  signatures for different diversified addresses of one wallet are
+  indistinguishable from signatures produced by different wallets.
+* **Scheme and domain separation:** A signature of one scheme cannot parse or
+  verify as a signature of the other scheme, and a valid signature cannot verify
+  for another network or version, or as a transaction spend authorization
+  signature.
+* **Deployment:** Neither scheme requires a trusted setup or a consensus change.
+  Receive-authority signing and verification do not require a zero-knowledge
+  proof.
 
 
 # Non-requirements
 
-## Non-requirements for both schemes
-
-The schemes do not prove control of the transparent or Sapling Receivers of a
-Unified Address, and they do not prove that the signer generated the Unified
-Address as a whole.
-
-The schemes do not prove ownership of funds or notes.
-
-The schemes do not provide freshness, and they do not bind a signature to a
-context. A signature remains valid for its message indefinitely, as with ZIP 304
-[^zip-0304] (see [Application requirements]).
-
-The schemes are not secure against an adversary that can compute discrete
-logarithms on Pallas, for example with a quantum computer. Transaction spend
-authorization signatures have the same limitation.
-
-## Non-requirements for the spend-authority scheme
-
-The scheme proves control of spend authority. It does not prove identity: a
-party that has two spending keys can sign for the addresses of both.
-
-## Non-requirements for the receive-authority scheme
-
-The scheme does not prove spend authority or control of funds. A verifier that
-requires such a proof uses a spend-authority signature (see
-[Verifier requirements]).
-
-The scheme does not provide revocation. A party that once had the viewing key
-can sign for as long as it keeps a copy of the key.
+* The schemes do not prove ownership of funds or notes, nor control of
+  transparent or Sapling Receivers of a Unified Address.
+* The schemes do not provide freshness or context binding. A signature remains
+  valid for its message indefinitely. Applications requiring single-session
+  validity include a challenge and service identifier in the signed message.
+* Receive-authority signatures do not prove spend authority and do not provide
+  revocation once a viewing key has been shared.
 
 
 # Specification
@@ -284,7 +186,7 @@ $msg$ is the message, an arbitrary byte sequence.
 ### Address encoding
 
 The address is encoded as the 43-byte Orchard raw payment address
-$\mathsf{addr} = \mathsf{I2LEOSP}_{88}(\mathsf{d}) \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(\mathsf{pk_d}))$
+$\mathsf{addr} = \mathsf{LEBS2OSP}_{88}(\mathsf{d}) \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(\mathsf{pk_d}))$
 as specified in § 5.6.4.2 ‘Orchard Raw Payment Addresses’
 [^protocol-orchardpaymentaddrencoding].
 
@@ -296,13 +198,13 @@ verification fail.
 ### Text encoding
 
 When an address signature is encoded in a human-readable format,
-implementations SHOULD use standard Base64 [^RFC4648] of the raw encoding,
-prefixed by the text prefix of the scheme. The Base64 encoding MUST be canonical
-and MUST have padding.
+implementations SHOULD use the scheme's text prefix followed by the standard
+Base64 encoding [^RFC4648] of the raw signature. The Base64 encoding MUST be
+canonical and MUST include padding.
 
-A parser for a scheme MUST reject a text that does not start with the text prefix
-of that scheme, including a text that starts with the text prefix of the other
-scheme.
+A parser for a scheme MUST reject any encoded string that does not start with
+that scheme's text prefix, including one starting with the other scheme's
+prefix.
 
 ## Spend-authority signatures
 
@@ -311,7 +213,8 @@ scheme.
 $\ell_\pi$ is the length in bytes of a proof for the Address signature circuit
 of the given $\mathsf{version}$. It is fixed for each $\mathsf{version}$.
 
-For version 1, $\ell_\pi = 2784$, and the raw encoding of a signature is 2881 bytes.
+For version 1, $\ell_\pi = 2784$, and the raw encoding of a signature is 2,881
+bytes.
 
 ### Address signature statement
 
@@ -344,27 +247,26 @@ moved from the auxiliary input to the primary input.
 The following requirements on the circuit apply:
 
 * Primary and auxiliary inputs MUST be constrained to have the types specified.
-  This means that $\mathsf{g_d}$, $\mathsf{pk_d}$, and $\mathsf{ak}^{\mathbb{P}}$
+  In particular, $\mathsf{g_d}$, $\mathsf{pk_d}$, and $\mathsf{ak}^{\mathbb{P}}$
   cannot be $\mathcal{O}_{\mathbb{P}}$.
 * The primary input is encoded as the following sequence of type
-  $\mathbb{F}_{q_{\mathbb{P}}}^{[6]}$:
-  $\big[\, \mathsf{Select}_x(\mathsf{g_d}), \mathsf{Select}_y(\mathsf{g_d}), \mathsf{Select}_x(\mathsf{pk_d}), \mathsf{Select}_y(\mathsf{pk_d}), \mathsf{Select}_x(\mathsf{rk}), \mathsf{Select}_y(\mathsf{rk}) \,\big]$.
+  $\mathbb{F}_{q_{\mathbb{P}}}^{[6]}$, using the coordinate extractors $x$ and
+  $y$ defined in § 5.4.9.7 ‘Coordinate Extractor for Pallas’
+  [^protocol-concreteextractorpallas]:
+  $\big[\, x(\mathsf{g_d}), y(\mathsf{g_d}), x(\mathsf{pk_d}), y(\mathsf{pk_d}), x(\mathsf{rk}), y(\mathsf{rk}) \,\big]$.
 * The decomposition of $\mathsf{ivk}$ used for the scalar multiplication
   $[\mathsf{ivk}]\, \mathsf{g_d}$ MUST be canonical, as for the Action circuit.
 * The base point of the variable-base scalar multiplication
   $[\mathsf{ivk}]\, \mathsf{g_d}$ MUST be constrained to equal the primary input
-  $\mathsf{g_d}$. The Action circuit as deployed before NU6.2 did not enforce
-  this for its own variable-base scalar multiplication [^cve-2026-54496]. An
-  unconstrained base would let a prover choose its own base and satisfy
-  Diversified address integrity for any $\mathsf{pk_d}$.
+  $\mathsf{g_d}$.
 
 The proving system is Halo 2 [^protocol-halo2] instantiated with the Pallas
 and Vesta curves [^protocol-pallasandvesta], as for the Action circuit. The
 verifying key for each $\mathsf{version}$ is determined by the circuit
 description of that version.
 
-TODO: pin the circuit description, and a digest of the verifying key, for
-version 1.
+TODO: pin the circuit description, a digest of the verifying key for version 1,
+and test vectors.
 
 ### Spend-authority signature encoding
 
@@ -376,8 +278,8 @@ where $\sigma$ is the 64-byte encoding of a $\mathsf{SpendAuthSig^{Orchard}}$
 signature [^protocol-concretespendauthsig] and $\pi$ is the $\ell_\pi$-byte
 Halo 2 proof. The raw encoding is $97 + \ell_\pi$ bytes long.
 
-The text prefix of a spend-authority signature is the string `ZOrchAddrSig:`
-(see [Text encoding]).
+The text prefix of a spend-authority signature is `ZOrchAddrSig:` (see
+[Text encoding]).
 
 ### Spend-authority message digest
 
@@ -387,8 +289,9 @@ and the message $msg$, let
 $digest = \mathsf{BLAKE2b\text{-}256}(\texttt{“ZOrchAddrSig”} \,\|\, coinType,\; \mathsf{version} \,\|\, \mathsf{addr} \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(\mathsf{rk})) \,\|\, \pi \,\|\, msg)$.
 
 The personalization is the 12-byte ASCII string `ZOrchAddrSig` followed by the
-4-byte $coinType$, for a total of 16 bytes. Since the length of $\pi$ is fixed
-by $\mathsf{version}$, the input to the hash is unambiguous.
+4-byte $coinType$, for a total of 16 bytes. All fields preceding $msg$ have
+fixed lengths for a given $\mathsf{version}$, ensuring an unambiguous hash
+input.
 
 ### Spend-authority signing
 
@@ -410,10 +313,9 @@ The signature is created as follows:
    abort. The address does not belong to this key.
 3. Let $\alpha \leftarrow \mathsf{SpendAuthSig^{Orchard}.GenRandom}()$.
    $\alpha$ MUST be sampled freshly for each signature from a cryptographically
-   secure source, and MUST NOT be accepted from the party that asks for the
-   signature. With split signing, the signing device receives $\alpha$ from the
-   proving device and performs the checks that are specified after these steps.
+   secure source, and MUST NOT be accepted from the requester or caller.
 4. Let $\mathsf{rk} = \mathsf{SpendAuthSig^{Orchard}.RandomizePublic}(\alpha, \mathsf{ak}^{\mathbb{P}})$.
+   If $\mathsf{rk} = \mathcal{O}_{\mathbb{P}}$, go back to step 3.
 5. Let $\pi$ be a proof of the Address signature statement for version 1 with
    primary input $(\mathsf{g_d}, \mathsf{pk_d}, \mathsf{rk})$ and auxiliary
    input $(\mathsf{ak}^{\mathbb{P}}, \alpha, \mathsf{nk}, \mathsf{rivk})$.
@@ -424,41 +326,13 @@ The signature is created as follows:
    be sampled freshly for each signature. For $i \in \{0, 1\}$, let
    $B_i = \mathsf{BLAKE2b\text{-}512}(\texttt{“ZOrchAddrSigNonc”},\; [i] \,\|\, \mathsf{I2LEOSP}_{256}(\mathsf{rsk}) \,\|\, T \,\|\, digest)$,
    where $[i]$ is one byte. Let $T'$ be the first 80 bytes of $B_0 \,\|\, B_1$.
-9. Let $\sigma = \mathsf{SpendAuthSig^{Orchard}.Sign}(\mathsf{rsk}, digest)$, where
-   the signing algorithm uses $T'$ as its random byte sequence $T$
-   [^protocol-concretespendauthsig].
+9. Let $\sigma = \mathsf{SpendAuthSig^{Orchard}.Sign}_{\mathsf{rsk}}(digest)$,
+   where the signing algorithm uses $T'$ as its 80-byte random byte sequence $T$
+   [^protocol-concretereddsa].
 10. Return $(1, \mathsf{rk}, \sigma, \pi)$.
 
-Steps 8 and 9 hedge the signing nonce. $\mathsf{SpendAuthSig^{Orchard}.Sign}$
-derives its nonce from random bytes, the validating key, and the message, but
-not from the signing key. If the random bytes were predictable, a single
-signature would reveal $\mathsf{rsk}$, and together with $\alpha$ it would
-reveal $\mathsf{ask}$. Because $T'$ depends on $\mathsf{rsk}$, a party that does
-not have the key cannot predict it, even when $T$ is predictable.
-
 Steps 1 to 6 require only the full viewing key and $\alpha$. Steps 7 to 9
-require $\mathsf{ask}$, $\alpha$, and $digest$. Implementations MAY perform the
-two groups of steps on different devices. A signing device that receives
-$\alpha$, $\mathsf{rk}$, and $\pi$ from another device:
-
-* MUST have the full viewing key of its $\mathsf{ask}$, and MUST check that the
-  address is derived from that full viewing key, as in step 2;
-* MUST check that $\mathsf{rk} = \mathsf{SpendAuthSig^{Orchard}.RandomizePublic}(\alpha, \mathsf{ak}^{\mathbb{P}})$
-  for its own $\mathsf{ak}^{\mathbb{P}}$;
-* MUST compute $digest$ itself from the address, $\mathsf{rk}$, $\pi$, and $msg$;
-* SHOULD show $msg$ and the address to the user before it signs.
-
-The address check is necessary because the other device can create $\pi$ for a
-related key
-$\mathsf{ak}' = \mathsf{ak}^{\mathbb{P}} + [\delta]\, \mathcal{G}^{\mathsf{Orchard}}$
-and supply the randomizer $\alpha + \delta$. In that case $\mathsf{rk}$ is
-correct for the signing device's key, but the address belongs to $\mathsf{ak}'$.
-Without the address check, the signing device would sign for an address that is
-not its own.
-
-A signing device MUST NOT offer an interface that signs an arbitrary 32-byte
-value with $\mathsf{rsk}$. Such an interface could be used to authorize a
-transaction.
+require $\mathsf{ask}$, $\alpha$, and $digest$.
 
 ### Spend-authority verification
 
@@ -470,15 +344,18 @@ signature. The verifier proceeds as follows, returning false if any step fails:
    version that this ZIP defines for the spend-authority scheme, return false.
    If the length of the encoding is not $97 + \ell_\pi$ for that version, return
    false.
-2. Parse $\mathsf{addr}$ as $(\mathsf{d}, \mathsf{pk_d})$. Let
-   $\mathsf{pk_d} = \mathsf{abst}_{\mathbb{P}}$ of its 32-byte encoding. If
-   this is $\bot$ or $\mathcal{O}_{\mathbb{P}}$, return false.
-3. Let $\mathsf{rk} = \mathsf{abst}_{\mathbb{P}}$ of bytes 1 to 32 of the
-   encoding. If this is $\bot$ or $\mathcal{O}_{\mathbb{P}}$, or if the
-   encoding is not canonical, return false.
+2. Parse $\mathsf{addr}$ by setting $\mathsf{d} = \mathsf{LEOS2BSP}_{88}$ of
+   bytes 0 to 10 and $\mathsf{pk_d} = \mathsf{abst}_{\mathbb{P}}(\mathsf{LEOS2BSP}_{256}(b_{\mathsf{pk}}))$
+   where $b_{\mathsf{pk}}$ is bytes 11 to 42. If $\mathsf{pk_d}$ is $\bot$ or
+   $\mathcal{O}_{\mathbb{P}}$, return false.
+3. Let $b_{\mathsf{rk}}$ be bytes 1 to 32, $\sigma$ be bytes 33 to 96, and $\pi$
+   be bytes 97 to $96 + \ell_\pi$ of the signature encoding. Let
+   $\mathsf{rk} = \mathsf{abst}_{\mathbb{P}}(\mathsf{LEOS2BSP}_{256}(b_{\mathsf{rk}}))$.
+   If $\mathsf{rk}$ is $\bot$ or $\mathcal{O}_{\mathbb{P}}$, or if
+   $b_{\mathsf{rk}}$ is not canonical, return false.
 4. Let $\mathsf{g_d} = \mathsf{DiversifyHash^{Orchard}}(\mathsf{d})$.
 5. Let $digest$ be computed as in [Spend-authority message digest].
-6. If $\mathsf{SpendAuthSig^{Orchard}.Verify}(\mathsf{rk}, digest, \sigma) = 0$,
+6. If $\mathsf{SpendAuthSig^{Orchard}.Validate}_{\mathsf{rk}}(digest, \sigma) = 0$,
    return false.
 7. Verify $\pi$ with the verifying key for $\mathsf{version}$ and primary input
    $(\mathsf{g_d}, \mathsf{pk_d}, \mathsf{rk})$. If verification fails, return
@@ -498,16 +375,13 @@ proves knowledge of a scalar $x ⦂ \{ 1 .. r_{\mathbb{P}}-1 \}$ such that
 
 $\mathsf{pk_d} = [x]\, \mathsf{g_d}$ where $\mathsf{g_d} = \mathsf{DiversifyHash^{Orchard}}(\mathsf{d})$.
 
-For an address that was derived as the protocol specifies, this is the relation
-between the address and its incoming viewing key
-[^protocol-orchardkeycomponents]: $\mathsf{g_d}$ has order $r_{\mathbb{P}}$,
-which makes $x$ unique, and $x = \mathsf{ivk} < q_{\mathbb{P}}$.
-
-The signature does not prove that $x < q_{\mathbb{P}}$, and it does not prove
-that $x$ is an output of $\mathsf{Commit^{ivk}}$. Any party can choose $x$,
-construct the address $(\mathsf{d}, [x]\, \mathsf{g_d})$, and sign for it. This
-does not weaken what a receive-authority signature proves, because the signer
-can still decrypt notes that are sent to the address.
+Because $\mathsf{g_d}$ has prime order $r_{\mathbb{P}}$, the discrete logarithm
+$x$ is unique. For a protocol-derived address [^protocol-orchardkeycomponents],
+$x = \mathsf{ivk} < q_{\mathbb{P}}$. The signature does not prove that
+$x < q_{\mathbb{P}}$ or that $x$ is an output of $\mathsf{Commit^{ivk}}$. That
+omission does not weaken receive authority: any party knowing $x$ satisfying
+$\mathsf{pk_d} = [x]\, \mathsf{g_d}$ can still decrypt notes sent to that
+address.
 
 ### Receive-authority signature encoding
 
@@ -515,8 +389,8 @@ The raw encoding of a receive-authority signature is the 65-byte string
 
 $\mathsf{version} \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(R)) \,\|\, \mathsf{I2LEOSP}_{256}(s)$.
 
-The text prefix of a receive-authority signature is the string `ZOrchRecvSig:`
-(see [Text encoding]).
+The text prefix of a receive-authority signature is `ZOrchRecvSig:` (see
+[Text encoding]).
 
 ### Receive-authority message digest
 
@@ -530,12 +404,17 @@ The personalization is the 12-byte ASCII string `ZOrchRecvSig` followed by the
 
 ### Receive-authority signing
 
-The inputs to the signing algorithm are an Orchard incoming viewing key
-$\mathsf{ivk}$ for the scope (external or internal [^zip-0032]) that derives
-the address, the address $(\mathsf{d}, \mathsf{pk_d})$, $coinType$, and the
-message $msg$. A signer that has a full viewing key, a unified viewing key, or a
-spending key MUST first derive $\mathsf{ivk}$ for the address's scope as
-specified in § 4.2.3 ‘Orchard Key Components’ [^protocol-orchardkeycomponents].
+The inputs to the signing algorithm are:
+
+* an Orchard incoming viewing key $\mathsf{ivk}$ for the scope (external or
+  internal [^zip-0032]) that derives the address,
+* the address $(\mathsf{d}, \mathsf{pk_d})$,
+* $coinType$, and
+* the message $msg$.
+
+A signer that has a full viewing key, a unified viewing key, or a spending key
+MUST first derive $\mathsf{ivk}$ for the address's scope as specified in
+§ 4.2.3 ‘Orchard Key Components’ [^protocol-orchardkeycomponents].
 
 The signature is created as follows:
 
@@ -554,400 +433,148 @@ The signature is created as follows:
 7. Let $s = (k + c \cdot \mathsf{ivk}) \bmod r_{\mathbb{P}}$.
 8. Return $(1, R, s)$.
 
-Implementations MUST compute $[k]\, \mathsf{g_d}$ and $s$ in constant time
-with respect to $k$ and $\mathsf{ivk}$.
+Implementations MUST compute $[\mathsf{ivk}]\, \mathsf{g_d}$,
+$[k]\, \mathsf{g_d}$, and $s$ in constant time with respect to $k$ and
+$\mathsf{ivk}$.
 
 ### Receive-authority verification
 
 The inputs to the verification algorithm are the address $\mathsf{addr}$,
 $coinType$, the message $msg$, and the raw encoding of a receive-authority
-signature. The verifier proceeds as follows, returning false if any step
-fails:
+signature. The verifier proceeds as follows, returning false if any step fails:
 
 1. If the encoding is not 65 bytes long, return false. Parse the first byte
    as $\mathsf{version}$. If it is not a version that this ZIP defines for the
    receive-authority scheme, return false.
-2. Parse $\mathsf{addr}$ as $(\mathsf{d}, \mathsf{pk_d})$. Let
-   $\mathsf{pk_d} = \mathsf{abst}_{\mathbb{P}}$ of its 32-byte encoding. If
-   this is $\bot$ or $\mathcal{O}_{\mathbb{P}}$, return false.
-3. Let $R = \mathsf{abst}_{\mathbb{P}}$ of bytes 1 to 32 of the encoding. If
-   this is $\bot$ or $\mathcal{O}_{\mathbb{P}}$, or if the encoding is not
-   canonical, return false.
-4. Let $s = \mathsf{LEOS2IP}_{256}$ of bytes 33 to 64 of the encoding. If
-   $s \geq r_{\mathbb{P}}$, return false.
+2. Parse $\mathsf{addr}$ by setting $\mathsf{d} = \mathsf{LEOS2BSP}_{88}$ of
+   bytes 0 to 10 and $\mathsf{pk_d} = \mathsf{abst}_{\mathbb{P}}(\mathsf{LEOS2BSP}_{256}(b_{\mathsf{pk}}))$
+   where $b_{\mathsf{pk}}$ is bytes 11 to 42. If $\mathsf{pk_d}$ is $\bot$ or
+   $\mathcal{O}_{\mathbb{P}}$, return false.
+3. Let $b_R$ be bytes 1 to 32 of the signature encoding and
+   $R = \mathsf{abst}_{\mathbb{P}}(\mathsf{LEOS2BSP}_{256}(b_R))$. If $R$ is
+   $\bot$ or $\mathcal{O}_{\mathbb{P}}$, or if $b_R$ is not canonical, return
+   false.
+4. Decode $s$ from bytes 33 to 64 of the signature encoding using
+   $\mathsf{LEOS2IP}_{256}$. If $s \geq r_{\mathbb{P}}$, return false.
 5. Let $\mathsf{g_d} = \mathsf{DiversifyHash^{Orchard}}(\mathsf{d})$.
 6. Let $digest$ be computed as in [Receive-authority message digest], and let
    $c = H^*(\mathtt{0x01} \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(R)) \,\|\, \mathsf{addr} \,\|\, digest)$.
 7. If $[s]\, \mathsf{g_d} = R + [c]\, \mathsf{pk_d}$, return true. Otherwise
    return false.
 
-## Verifier requirements
+## Signer and verifier requirements
 
 A verifier MUST decide whether it requires spend authority or receive authority
 before it parses a signature. An interface that verifies signatures MUST take
 the required authority as an input, and MUST NOT accept a receive-authority
 signature where spend authority is required.
 
-A verifier that shows a successful result of [Spend-authority verification]
-MUST describe it as proving control of spend authority for the Orchard Receiver.
-
-A verifier that shows a successful result of [Receive-authority verification]
-MUST describe it as proving that the signer can receive and view payments to
-the Orchard Receiver. It MUST NOT describe it as proving ownership or control of
-the address or of any funds.
-
-In both cases the verifier MUST describe the result as applying to the Orchard
-Receiver, and not to the whole Unified Address. An attacker can combine a
-victim's Orchard Receiver with its own transparent or Sapling Receiver into a
-new Unified Address, and a signature from the victim then verifies for that
-Unified Address.
-
-## Signer requirements
-
-A wallet MUST sign only for an address that its user selected. It MUST NOT sign
-for an address that a requester supplied without the approval of the user, and
-it MUST NOT tell the requester that it cannot sign for such an address. If it
-refuses, the refusal MUST NOT reveal the reason. Otherwise a requester could
-send candidate addresses and learn which of them belong to one wallet, which
-would defeat diversifier unlinkability in practice.
-
-## Application requirements
-
-An application that requires
-a signature for a single session or service, such as a sign-in, MUST include a
-challenge from the verifier and the name of the service in $msg$.
+A wallet MUST sign only for an address that its user selected or explicitly
+approved. It MUST NOT sign for a requester-supplied address without user
+approval, and any refusal MUST NOT reveal whether a supplied address belongs to
+the wallet.
 
 
 # Rationale
 
-## Rationale for two separate schemes
+## Spend-authority design
 
-A single format with a flag that selects receive or spend authority would allow
-a verifier that checks the flag incorrectly to accept a receive-authority
-signature where it requires spend authority. With separate personalizations,
-lengths, and text prefixes, a signature of one scheme cannot be parsed as a
-signature of the other, and a downgrade is possible only if the verifier calls
-the wrong function.
+Reusing the Orchard Action circuit with a synthetic note would avoid new circuit
+code, but the Action statement includes a 32-level Merkle path, note and value
+commitments, and a nullifier that an address signature does not use. A dedicated
+circuit keeps only the spend-authority and diversified-address-integrity
+conditions. Omitting the nullifier avoids ZIP 304's linkability across
+signatures for the same address [^zip-0304], and a distinct verifying key
+separates address proofs from transaction proofs. Because Halo 2 requires no
+trusted setup, deploying a dedicated circuit needs only a software update rather
+than a parameter ceremony.
 
-## Rationale for signing only the Orchard Receiver
+Halo 2 IPA proof size depends primarily on the number of columns and polynomial
+openings rather than on the number of rows. Implementing the two conditions with
+the Action circuit's 10-advice-column, two-lookup gadgets yields a 4,224-byte
+proof (compared with 4,992 bytes for a single-Action proof in the `orchard`
+crate [^orchard-crate]). Version 1 instead uses a narrow layout with three
+advice columns and one lookup argument, reducing the proof to 2,784 bytes. A
+machine-checked Lean 4 soundness proof for this narrow circuit is available
+separately [^lean-soundness].
 
-The schemes cannot prove any property of a transparent or Sapling Receiver. If
-the signature were over the full Unified Address string, a reader could assume
-that it applies to all of the Receivers. Signing only the Orchard Receiver keeps
-the signed data consistent with what is proven.
+Because $\mathsf{d}$ is public, $\mathsf{g_d}$ can be computed outside the
+circuit without loss of privacy, avoiding an in-circuit hash-to-curve gadget.
+Keeping $msg$ outside the circuit avoids hashing arbitrary-length messages
+in-circuit. The RedPallas signature binds $msg$ and $\pi$ to $\mathsf{rk}$ via
+$digest$ (as in ZIP 304). Deriving $\mathsf{rk}$ from $\mathsf{ak}^{\mathbb{P}}$
+with a fresh $\alpha$ avoids exposing $\mathsf{ak}^{\mathbb{P}}$, which is
+shared across all diversified addresses of a wallet.
 
-## Rationale for the spend-authority scheme
+Keeping the $\mathsf{ivk} = \bot$ case in Diversified address integrity matches
+the Action statement, allowing incomplete point addition and reuse of the
+Sinsemilla security analysis [^protocol-sinsemillasecurity]. The case
+$\mathsf{ivk} = 0$ is already excluded because $\mathsf{pk_d} \neq \mathcal{O}_{\mathbb{P}}$.
 
-### Rationale for a dedicated circuit
+Hedging the RedPallas signing randomizer $T'$ with $\mathsf{rsk}$ and $digest$
+prevents a predictable RNG from leaking $\mathsf{rsk}$ (and $\mathsf{ask}$
+itself if $\alpha$ is also predictable).
 
-An alternative design reuses the Action circuit with a synthetic note, which
-requires no new circuit code. However, the Action statement includes a 32-level
-Merkle path, two note commitments, a nullifier, and a value commitment, and an
-address signature does not use any of them. A single-Action Orchard proof is
-4,992 bytes in the current `orchard` crate [^orchard-crate], which is a lower
-bound on the size of such a signature.
+## Receive-authority design
 
-The dedicated circuit keeps the two conditions that relate the spend key to the
-address and removes everything else. Halo 2 does not require a per-circuit
-trusted setup, which means that a new circuit requires only a library release
-and a verifying key, without a parameter ceremony. A separate verifying key also
-prevents an address signature proof from being confused with a transaction
-proof.
+Because $\mathsf{pk_d} = [\mathsf{ivk}]\, \mathsf{g_d}$ is a direct discrete
+logarithm relation, a Schnorr signature proves knowledge of $\mathsf{ivk}$
+without a circuit. RedPallas cannot be reused directly because its base point is
+fixed, whereas $\mathsf{g_d}$ varies per address.
 
-The size of a Halo 2 IPA proof depends more on the number of columns and
-polynomial openings than on the number of rows, and removing most of the rows
-therefore reduces the size less than proportionally. When the same conditions
-are implemented with the Action circuit's own gadgets, which use ten advice
-columns and two lookup arguments, the proof is 4,224 bytes. For this reason the
-prototype of the circuit (see [Reference implementation]) arranges the same
-constraint equations in three advice columns and one lookup argument, with more
-rows, and its proof is 2,784 bytes.
+Including the full $\mathsf{addr}$ in the challenge $c$ binds both
+$\mathsf{g_d}$ (via $\mathsf{d}$) and $\mathsf{pk_d}$, preventing cross-address
+reinterpretation. Hedging the nonce $k$ with $\mathsf{ivk}$ and $digest$ in
+addition to $T$ prevents a repeated $T$ from leaking $\mathsf{ivk}$ across
+different messages.
 
-ZIP 304 [^zip-0304] reuses the Sapling Spend circuit with a fake note in a
-one-leaf tree. As a result, all of its signatures for one address have the same
-nullifier, and a party can link them without knowing the address. The dedicated
-circuit does not have a nullifier, which avoids this problem.
+## Security considerations
 
-### Rationale for computing g_d outside the circuit
+### Spend-authority security
 
-Because $\mathsf{d}$ is public, computing
-$\mathsf{g_d} = \mathsf{DiversifyHash^{Orchard}}(\mathsf{d})$ does not require
-zero knowledge. Computing it inside the circuit would require a hash-to-curve
-gadget, which the Action circuit does not have.
+Security relies on assumptions Orchard already makes: Halo 2 knowledge soundness
+and zero knowledge, strong unforgeability of RedPallas under re-randomized keys
+with adversary-chosen randomizers [^protocol-abstractsigrerand], binding of
+$\mathsf{Commit^{ivk}}$ [^protocol-concretesinsemillacommit], and collision
+resistance of BLAKE2b-256. Covering $\mathsf{version}$, $\mathsf{addr}$,
+$\mathsf{rk}$, $\pi$, and $msg$ in $digest$, together with strong unforgeability
+of RedPallas, prevents signature malleability. Distinct BLAKE2b personalizations
+(`ZOrchAddrSig` with $coinType$) provide domain separation from ZIP 244
+[^zip-0244] transaction digests and across networks, while the dedicated
+verifying key separates address proofs from Orchard Action proofs. Two aspects
+of the formal unforgeability argument remain open for independent review: Halo 2
+simulation extractability in the presence of honest proofs, and strong
+unforgeability under negated keys $-\mathsf{ak}^{\mathbb{P}}$ (since
+$\mathsf{Commit^{ivk}}$ commits only to the $x$-coordinate
+$\mathsf{Extract}_{\mathbb{P}}(\mathsf{ak}^{\mathbb{P}})$).
 
-### Rationale for the message outside the circuit
+### Receive-authority security
 
-The RedPallas signature binds the message. Including the message in the circuit
-would add a hash of arbitrary length to the statement without improving
-security. The proof is bound to the message through $\mathsf{rk}$, and the
-signature is bound to the proof because $\pi$ is part of $digest$.
+Security relies on hardness of the discrete logarithm on Pallas, random-oracle
+behavior of $H^*$ and $\mathsf{DiversifyHash^{Orchard}}$, and collision
+resistance of BLAKE2b-256. Requiring a canonical encoding of $R$ and
+$s < r_{\mathbb{P}}$, together with binding $R$, $\mathsf{addr}$, and $digest$
+in $c$, prevents malleability. Separate raw lengths and text prefixes prevent
+cross-scheme parsing, and distinct personalizations (`ZOrchRecvSig` with
+$coinType$, `ZcashRecvSigHash`) separate receive-authority signatures from
+spend-authority signatures, RedPallas [^protocol-concretereddsa], and other
+networks. $\mathsf{ivk}$ is also the $\mathsf{KA^{Orchard}}$ note-decryption key
+[^protocol-concreteorchardkeyagreement]. Receive-authority signatures do not
+weaken key agreement because they can be simulated without $\mathsf{ivk}$.
+Unforgeability in the presence of a decryption oracle (under a gap
+discrete-logarithm assumption with varying bases $\mathsf{g_d}$) remains open
+for independent review.
 
-### Rationale for including the proof in the digest
+### Combined use
 
-Halo 2 proofs are not guaranteed to be non-malleable. If $\pi$ were not part of
-$digest$, an adversary could replace $\pi$ with a different valid proof for the
-same primary input and produce a second valid encoding of the same signature.
-ZIP 304 adds its proof to the digest for the same reason.
-
-### Rationale for randomizing rk
-
-Signing under $\mathsf{ak}^{\mathbb{P}}$ would publish $\mathsf{ak}$, which is
-part of the full viewing key and is common to all diversified addresses of a
-wallet, and every signature would then connect all addresses of that wallet. A
-fresh $\alpha$ makes $\mathsf{rk}$ a uniformly random point, as it does for
-transaction spends.
-
-### Rationale for the ivk condition
-
-The Diversified address integrity condition is taken unchanged from the
-Action statement, including the case $\mathsf{ivk} = \bot$. Producing
-$\mathsf{ivk} = \bot$ requires a Sinsemilla input whose hash is $\bot$, which
-gives a nontrivial discrete logarithm relation between the Sinsemilla
-generators [^protocol-sinsemillasecurity]. The case $\mathsf{ivk} = 0$ cannot
-satisfy the condition, because $\mathsf{pk_d}$ cannot be
-$\mathcal{O}_{\mathbb{P}}$. Keeping the condition identical allows this circuit
-to use the constraint equations of the Action circuit's gadget, together with
-the security analysis of those equations.
-
-## Rationale for the receive-authority scheme
-
-### Rationale for a Schnorr signature on base g_d
-
-$\mathsf{pk_d} = [\mathsf{ivk}]\, \mathsf{g_d}$ is a discrete logarithm
-relation with a public base and a public key, and a Schnorr signature proves
-knowledge of $\mathsf{ivk}$ for such a relation without a circuit. The
-spend-authority scheme requires a circuit because $\mathsf{ask}$ is related to
-the address only through the $\mathsf{Commit^{ivk}}$ hash. RedPallas cannot be
-reused unchanged because its base point is fixed, whereas here the base is
-different for each address.
-
-### Rationale for the hedged nonce of the receive-authority scheme
-
-The nonce combines fresh randomness with $\mathsf{ivk}$ and $digest$. If the
-random source fails and $T$ repeats, two signatures on the same digest are
-identical, and signatures on different digests still use different nonces.
-Neither case reveals $\mathsf{ivk}$. Purely random nonces would reveal
-$\mathsf{ivk}$ after a single repetition across different messages.
-
-### Rationale for the challenge input
-
-The challenge covers $R$ and the full address, which binds both the base
-$\mathsf{g_d}$ (through $\mathsf{d}$) and the public key $\mathsf{pk_d}$. This
-prevents a signature for one address from being reinterpreted for another
-address with a related base or key.
-
-### Rationale for omitting outgoing viewing keys
-
-The Orchard outgoing viewing key is a symmetric key that has no public
-counterpart in the address. A verifier would not have a public value against
-which to verify a signature for it, unless a zero-knowledge proof showed that it
-derives from the same full viewing key as the address, and that would require a
-BLAKE2b-based PRF in a circuit. Per-transaction outgoing visibility can already
-be proven with ZIP 311 [^zip-0311].
-
-## Security analysis
-
-### Security analysis of the spend-authority scheme
-
-The scheme relies on the following assumptions, all of which Orchard already
-relies on:
-
-* A1. Knowledge soundness of Halo 2 in the random oracle model.
-* A2. Zero knowledge of Halo 2.
-* A3. Strong unforgeability of RedPallas under re-randomized keys, with a signing
-  oracle that takes a message and a randomizer that the adversary chooses. This
-  is the security requirement that the protocol specification puts on
-  $\mathsf{SpendAuthSig^{Orchard}}$ [^protocol-abstractsigrerand]. It is required
-  here both for the key $\mathsf{ak}^{\mathbb{P}}$ and for its negation, because
-  the statement determines the key only up to sign. The author is not aware of a
-  proof that RedPallas has this property (see [Open issues]).
-* A4. Binding of $\mathsf{Commit^{ivk}}$ [^protocol-concretesinsemillacommit].
-* A5. Collision resistance of BLAKE2b-256.
-
-**Unforgeability.** Suppose an adversary outputs a valid signature
-$(1, \mathsf{rk}^*, \sigma^*, \pi^*)$ on $msg^*$ for an honest address
-$(\mathsf{d}, \mathsf{pk_d})$ that the signer did not sign.
-
-1. By A1, an extractor recovers an auxiliary input
-   $(\mathsf{ak}^*, \alpha^*, \mathsf{nk}^*, \mathsf{rivk}^*)$ satisfying the
-   statement.
-2. Diversified address integrity gives $[\mathsf{ivk}^*]\, \mathsf{g_d} = \mathsf{pk_d} = [\mathsf{ivk}]\, \mathsf{g_d}$,
-   or $\mathsf{ivk}^* = \bot$, which is excluded by the Sinsemilla security
-   argument. Since $\mathsf{g_d}$ has prime order $r_{\mathbb{P}}$ and both scalars
-   are less than $q_{\mathbb{P}} < r_{\mathbb{P}}$, $\mathsf{ivk}^* = \mathsf{ivk}$.
-3. By A4, $(\mathsf{Extract}_{\mathbb{P}}(\mathsf{ak}^*), \mathsf{nk}^*, \mathsf{rivk}^*)$
-   equals the honest key's values, which gives $\mathsf{ak}^* = \pm \mathsf{ak}^{\mathbb{P}}$.
-4. Spend authority gives $\mathsf{rk}^* = \mathsf{ak}^* + [\alpha^*]\, \mathcal{G}^{\mathsf{Orchard}}$
-   with $\alpha^*$ known to the reduction.
-5. $\sigma^*$ is a RedPallas signature under a known re-randomization of
-   $\pm \mathsf{ak}^{\mathbb{P}}$ on a digest that the honest signer did not sign:
-   a change to $msg$, $\mathsf{addr}$, $\mathsf{rk}$, or $\pi$ changes $digest$
-   by A5. This remains true when the adversary chose $\alpha$ or produced $\pi$,
-   because the argument uses the collision resistance of the digest and not the
-   freshness of $\alpha$. This breaks A3.
-
-The reduction answers the adversary's signing queries without $\mathsf{ask}$.
-It samples $\alpha$, computes $\mathsf{rk}$, simulates $\pi$ by A2, and asks the
-signing oracle of A3 for a signature on $digest$ with the randomizer $\alpha$.
-The oracle of A3 must therefore accept randomizers, and the forgery in step 5
-uses a randomizer $\alpha^*$ that the adversary chose. Unforgeability under a
-single fixed key is not sufficient.
-
-This argument is incomplete. Three points remain open (see [Open issues]):
-
-* Step 1 uses knowledge soundness. The adversary also sees honest proofs for the
-  same key, which means that the argument requires simulation extractability of
-  Halo 2. The author is not aware of a proof of that property. Including $\pi$
-  in $digest$ helps, but it does not replace the property.
-* In the case $\mathsf{ak}^* = -\mathsf{ak}^{\mathbb{P}}$, the forgery is under
-  $-\mathsf{ak}^{\mathbb{P}} + [\alpha^*]\, \mathcal{G}^{\mathsf{Orchard}}$. This
-  is not a re-randomization of $\mathsf{ak}^{\mathbb{P}}$, and a signature cannot
-  be negated into one, because the challenge covers $\mathsf{rk}$. This case
-  requires a separate argument.
-* With split signing, the adversary can be the proving device, in which case it
-  chooses $\alpha$ and the address. The argument then relies on the checks that
-  the signing device performs in [Spend-authority signing].
-
-**Non-malleability.** $digest$ covers $\mathsf{version}$, $coinType$,
-$\mathsf{addr}$, $\mathsf{rk}$, $\pi$, and $msg$. Changing any of them changes
-$digest$ by A5 and reduces to unforgeability. Changing only $\sigma$ for the
-same $digest$ requires breaking the strong unforgeability of RedPallas.
-
-**Key privacy and unlinkability.** By A2, $\pi$ can be simulated from the
-primary input. With $\alpha$ uniform, $\mathsf{rk}$ is a uniform point
-independent of $\mathsf{ak}^{\mathbb{P}}$, and $\sigma$ is a Schnorr signature
-under $\mathsf{rk}$ that can be simulated in the random oracle model. The whole
-signature can therefore be simulated from $(\mathsf{addr}, msg)$. Diversifier
-unlinkability follows from this and from the unlinkability of Orchard
-diversified addresses.
-
-**Domain separation.** Transaction spend authorization signs a ZIP 244
-[^zip-0244] signature digest computed with different BLAKE2b personalizations.
-A collision between the two would contradict A5. $\mathsf{version}$ and
-$coinType$ in the digest prevent replay across versions and networks. Because
-the verifying key is different from that of the Action circuit, a proof for one
-circuit does not verify under the key of the other circuit.
-
-### Security analysis of the receive-authority scheme
-
-The scheme relies on these assumptions:
-
-* B1. The discrete logarithm problem is hard on Pallas.
-* B2. $H^*$ and $\mathsf{DiversifyHash^{Orchard}}$ behave as random oracles,
-  into scalars and into the group respectively.
-* B3. BLAKE2b-256 is collision resistant.
-
-**Unforgeability.** Given a discrete logarithm challenge $(G, Y = [x]\, G)$,
-a reduction simulates a wallet with $\mathsf{ivk} = x$. It programs
-$\mathsf{DiversifyHash^{Orchard}}$ to map each queried $\mathsf{d}$ to
-$\mathsf{g_d} = [\rho_\mathsf{d}]\, G$ for a random $\rho_\mathsf{d}$, which
-gives $\mathsf{pk_d} = [\rho_\mathsf{d}]\, Y = [x]\, \mathsf{g_d}$ for every
-address. It answers signing queries without $x$ by choosing random $c$ and $s$,
-setting $R = [s]\, \mathsf{g_d} - [c]\, \mathsf{pk_d}$, and programming $H^*$
-to return $c$. By the forking lemma, a forger gives two accepted signatures
-with the same $R$ and different challenges, from which
-$x = (s - s') / (c - c') \bmod r_{\mathbb{P}}$. This contradicts B1. It also
-shows that signatures for other diversified addresses of the same key do not help
-to forge a signature for a new address.
-
-**Non-malleability.** $digest$ covers $\mathsf{version}$, $coinType$,
-$\mathsf{addr}$, and $msg$, and the challenge covers $R$ and $\mathsf{addr}$.
-Changing any of them changes $c$ by B2 and B3 and reduces to unforgeability.
-Because verifiers accept only canonical $R$ and $s < r_{\mathbb{P}}$, each
-signature has one encoding. A second valid $s$ for the same $R$ and $c$ would
-reveal $\mathsf{ivk}$.
-
-**Key privacy and unlinkability.** The simulation above produces signatures
-from only $(\mathsf{addr}, msg)$, which shows that a signature does not reveal
-$\mathsf{ivk}$. Diversifier unlinkability follows from this and from the
-unlinkability of Orchard diversified addresses.
-
-**Domain separation.** The digest personalization `ZOrchRecvSig` differs from
-the spend-authority scheme's `ZOrchAddrSig` and from the ZIP 244 [^zip-0244]
-personalizations. $H^*$ uses `ZcashRecvSigHash`, which differs from the
-RedPallas hash personalization [^protocol-concretereddsa]. The two address
-signature schemes also differ in encoded length.
-
-**Reuse of ivk for key agreement.** $\mathsf{ivk}$ is also the
-$\mathsf{KA^{Orchard}}$ private key used for note decryption
-[^protocol-concreteorchardkeyagreement]. Signatures do not weaken key
-agreement, because they can be simulated without $\mathsf{ivk}$.
-
-The other direction has not been proven. The unforgeability reduction above sets
-$\mathsf{ivk} = x$ and cannot answer the key agreement of the wallet, which is
-the decryption of notes with an ephemeral key that the adversary chose. A
-complete reduction requires a Diffie-Hellman oracle, which makes the assumption
-a gap discrete logarithm assumption instead of B1. The known results on the
-joint security of Diffie-Hellman key agreement and Schnorr signatures use a
-fixed generator, and they do not apply to a base that changes with the address.
-
-The author is not aware of an attack. Orchard does not give an adversary a
-Diffie-Hellman oracle for $\mathsf{ivk}$, because the shared secret is an input
-to a key derivation function. This scheme does not add such an oracle either:
-the signer refuses an address that its key does not derive, which fixes the base
-to $\mathsf{DiversifyHash^{Orchard}}(\mathsf{d})$ in every signature. The
-joint-security argument remains open and requires independent review.
-
-## Use with ZIP 311
-
-ZIP 311 [^zip-0311] defines an optional address proof for spends in a payment
-disclosure. An Orchard version can prove the Action statement for the spent
-note and the Address signature statement with the same $\alpha$. Both proofs
-then have the same $\mathsf{rk}$, and one RedPallas signature under
-$\mathsf{rk}$ covers the disclosure. Equal $\mathsf{rk}$ values show that one
-party controls both keys. They do not show that the keys are equal, which is
-consistent with ZIP 311's definition of the sender as the party that controls
-spend authority. They also do not show that the spent note was at the address,
-or at an address of the same wallet. A disclosure that requires that connection
-has to prove it separately.
+A formal analysis of a wallet producing both spend-authority and
+receive-authority signatures under the same spending key remains open for
+independent review.
 
 
 # Reference implementation
 
-TBD. The upstream `orchard` crate does not contain an implementation of either
-scheme.
-
-A prototype of both schemes exists outside the upstream repositories. It is not
-a reference implementation, but the sizes in this ZIP were measured on it, and
-an upstream implementation is expected to reproduce it.
-
-The circuit of the prototype is new constraint code that has not been
-independently audited.
-
-
-# Open issues
-
-Issues for both schemes:
-
-* Specify how a signing device shows $msg$, including the character encoding, a
-  length limit, and the treatment of control characters. Without such a rule, a
-  wallet can show text that differs from the text that a verifier reads.
-* Analyze a wallet that uses both schemes with keys derived from one spending
-  key. The analyses in [Security analysis] consider each scheme separately.
-* Add test vectors.
-
-Issues for the spend-authority scheme:
-
-* Prove, or find a proof, that RedPallas is strongly unforgeable under
-  re-randomized keys with adversary-chosen randomizers (assumption A3).
-* Complete the unforgeability argument (see
-  [Security analysis of the spend-authority scheme]).
-* Specify signing with FROST [^zip-0312]. ZIP 312 derives the randomizer from the
-  signing package, but here the message of the package, $digest$, depends on
-  the randomizer through $\mathsf{rk}$ and $\pi$. Each participant must also be
-  able to check what it signs. Version 1 does not specify FROST.
-* Pin the circuit description and a digest of the verifying key for version 1 in
-  this ZIP, and require an implementation to check the digest of the key that it
-  builds. The prototype checks the pin only in a test.
-* Obtain an independent audit of the circuit.
-* Write a machine-checked proof that the constraints of the circuit imply the
-  Address signature statement.
-
-Issues for the receive-authority scheme:
-
-* Write the joint-security argument for $\mathsf{ivk}$ as a key agreement key and
-  a signing key, under a gap discrete logarithm assumption, and obtain an
-  independent review of it.
+TBD.
 
 
 # Acknowledgements
@@ -992,19 +619,21 @@ The Owner is the sole responsible author.
 
 [^protocol-pallasandvesta]: [Zcash Protocol Specification, Version 2026.9.1 [NU7]. Section 5.4.9.6: Pallas and Vesta](protocol/protocol.pdf#pallasandvesta)
 
+[^protocol-concreteextractorpallas]: [Zcash Protocol Specification, Version 2026.9.1 [NU7]. Section 5.4.9.7: Coordinate Extractor for Pallas](protocol/protocol.pdf#concreteextractorpallas)
+
 [^protocol-halo2]: [Zcash Protocol Specification, Version 2026.9.1 [NU7]. Section 5.4.10.3: Halo 2](protocol/protocol.pdf#halo2)
 
 [^protocol-orchardpaymentaddrencoding]: [Zcash Protocol Specification, Version 2026.9.1 [NU7]. Section 5.6.4.2: Orchard Raw Payment Addresses](protocol/protocol.pdf#orchardpaymentaddrencoding)
 
 [^zip-0032]: [ZIP 32: Shielded Hierarchical Deterministic Wallets](zip-0032.rst)
 
+[^zip-0229]: [ZIP 229: Version 6 Transaction Format](zip-0229.md)
+
 [^zip-0244]: [ZIP 244: Transaction Identifier Non-Malleability](zip-0244.rst)
 
 [^zip-0304]: [ZIP 304: Sapling Address Signatures](zip-0304.rst)
 
 [^zip-0311]: [ZIP 311: Zcash Payment Disclosures](zip-0311.rst)
-
-[^zip-0312]: [ZIP 312: FROST for Spend Authorization Multisignatures](zip-0312.rst)
 
 [^zip-0316]: [ZIP 316: Unified Addresses and Unified Viewing Keys](zip-0316.rst)
 
@@ -1014,4 +643,4 @@ The Owner is the sole responsible author.
 
 [^orchard-crate]: [orchard 0.14.0, src/circuit.rs](https://docs.rs/crate/orchard/0.14.0/source/src/circuit.rs)
 
-[^cve-2026-54496]: [CVE-2026-54496 (GHSA-ww9q-8r59-xv46): Missing copy constraint in halo2_gadgets variable-base scalar multiplication allows under-constrained base, breaking Orchard Action circuit soundness](https://github.com/advisories/GHSA-ww9q-8r59-xv46)
+[^lean-soundness]: [Soundness of the Orchard address signature circuit, in Lean 4](https://github.com/auzum197/orchard-address-signatures-lean)
