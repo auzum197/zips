@@ -75,10 +75,6 @@ the address is the public key. A signature is 65 bytes long, does not require a
 circuit, and can be produced by a watch-only wallet. It does not prove control of
 funds, because it can be produced by anyone having the viewing key.
 
-The two schemes use different encodings, hash personalizations, and text
-prefixes. A verifier decides which kind of authority it requires before it
-parses a signature.
-
 The spend-authority scheme does for Orchard addresses what ZIP 304 [^zip-0304]
 does for Sapling addresses. It is also designed to serve as the optional address
 proof in an Orchard version of ZIP 311 payment disclosures [^zip-0311].
@@ -110,12 +106,9 @@ scheme. Users give full viewing keys to watch-only wallets, auditors, and sync
 servers. A signature that each of those parties can produce does not prove
 that the signer controls funds sent to that address.
 
-Payment disclosures are another application. ZIP 311 [^zip-0311] allows the
-sender of a Sapling spend to add an optional payment address proof to a
-disclosure, and that proof is a ZIP 304 proof under the same $\mathsf{rk}$ as
-the spend. ZIP 311 does not yet support Orchard, and an address proof that it
-could use for an Orchard address does not exist. The spend-authority scheme is
-designed to be that proof (see [Use with ZIP 311]).
+Payment disclosures are another application. ZIP 311 [^zip-0311] does not yet
+support Orchard, and the spend-authority scheme is designed to be its optional
+address proof (see [Use with ZIP 311]).
 
 ## Motivation for receive-authority signatures
 
@@ -126,8 +119,8 @@ later post was written by the same party. A sign-in flow can be satisfied by
 associating a session with an address.
 
 A spend-authority signature can do all of this, but it has disadvantages. It
-requires the spending key, which watch-only wallets, cold-storage setups, and
-many server deployments do not have.
+requires the spending key, which watch-only wallets and cold-storage setups do
+not have, and which a server deployment may consider a risk to keep.
 
 An on-chain payment that sends a code to the user's address in a memo proves the
 same receive authority. A receive-authority signature provides the same
@@ -142,16 +135,8 @@ It reveals no information about the signer's key material other than the
 statement being proven, and it does not reveal the other diversified addresses
 of the same wallet.
 
-A party that does not have the wallet's viewing keys cannot link the signatures
-that the wallet produces for different diversified addresses.
-
 A signature for a Unified Address reveals its Orchard Receiver and does not
-reveal its other Receivers. A verifier that already knows the full Unified
-Address does not learn anything new about the other Receivers from the
-signature.
-
-Signatures for the same address are linkable through the address, which the
-verifier needs for verification.
+reveal its other Receivers.
 
 A requester could ask a wallet to sign for a list of candidate addresses, and
 learn from the responses which of them belong to the wallet. The rules in
@@ -159,18 +144,12 @@ learn from the responses which of them belong to the wallet. The rules in
 
 ## Privacy implications of spend-authority signatures
 
-A spend-authority signature does not reveal $\mathsf{ak}$, $\mathsf{nk}$,
-$\mathsf{ivk}$, or any other diversified address of the same wallet.
-
 Because $\mathsf{rk}$ is randomized again for each signature, a party that does
 not have the wallet's viewing keys cannot link the wallet's signatures for
 different diversified addresses. This depends on each $\alpha$ being
 used for only one signature (see [Spend-authority signing]).
 
 ## Privacy implications of receive-authority signatures
-
-A receive-authority signature does not reveal $\mathsf{ivk}$, $\mathsf{dk}$,
-or any other key.
 
 A party that has the viewing key can produce signatures that are
 indistinguishable from the wallet owner's. Giving a viewing key to another party
@@ -251,11 +230,8 @@ Address as a whole.
 The schemes do not prove ownership of funds or notes.
 
 The schemes do not provide freshness, and they do not bind a signature to a
-context. A signature remains valid for its message indefinitely, and any party
-that has a signature can present it to another party, as with ZIP 304
-[^zip-0304]. An application that requires a signature for a single session or
-service, such as a sign-in, includes a challenge from the verifier and the name
-of the service in the message (see [Application requirements]).
+context. A signature remains valid for its message indefinitely, as with ZIP 304
+[^zip-0304] (see [Application requirements]).
 
 The schemes are not secure against an adversary that can compute discrete
 logarithms on Pallas, for example with a quantum computer. Transaction spend
@@ -266,17 +242,11 @@ authorization signatures have the same limitation.
 The scheme proves control of spend authority. It does not prove identity: a
 party that has two spending keys can sign for the addresses of both.
 
-The scheme cannot be used with only an incoming viewing key or a full viewing
-key. The receive-authority scheme exists for that purpose.
-
 ## Non-requirements for the receive-authority scheme
 
 The scheme does not prove spend authority or control of funds. A verifier that
 requires such a proof uses a spend-authority signature (see
 [Verifier requirements]).
-
-The scheme does not prove that the signer is the wallet owner, because wallet
-owners give viewing keys to auditors, sync servers, and watch-only wallets.
 
 The scheme does not provide revocation. A party that once had the viewing key
 can sign for as long as it keeps a copy of the key.
@@ -288,12 +258,6 @@ This ZIP specifies two schemes:
 
 * [Spend-authority signatures] prove spend authority.
 * [Receive-authority signatures] prove receive authority.
-
-Each scheme has its own statement, raw encoding, hash personalizations, text
-prefix, signing algorithm, and verification algorithm. A verification algorithm
-rejects signatures of the other scheme. The definitions in
-[Common definitions] and the requirements in [Verifier requirements],
-[Signer requirements], and [Application requirements] apply to both schemes.
 
 ## Common definitions
 
@@ -331,8 +295,6 @@ verification fail.
 
 ### Text encoding
 
-Each scheme defines a raw encoding of its signature and a text prefix.
-
 When an address signature is encoded in a human-readable format,
 implementations SHOULD use standard Base64 [^RFC4648] of the raw encoding,
 prefixed by the text prefix of the scheme. The Base64 encoding MUST be canonical
@@ -341,9 +303,6 @@ and MUST have padding.
 A parser for a scheme MUST reject a text that does not start with the text prefix
 of that scheme, including a text that starts with the text prefix of the other
 scheme.
-
-The text prefix of each scheme, without its final `:`, is the same string as the
-start of the personalization of the message digest of that scheme.
 
 ## Spend-authority signatures
 
@@ -418,8 +377,7 @@ signature [^protocol-concretespendauthsig] and $\pi$ is the $\ell_\pi$-byte
 Halo 2 proof. The raw encoding is $97 + \ell_\pi$ bytes long.
 
 The text prefix of a spend-authority signature is the string `ZOrchAddrSig:`
-(see [Text encoding]). A parser of spend-authority signatures MUST reject the
-prefix `ZOrchRecvSig:` of a receive-authority signature.
+(see [Text encoding]).
 
 ### Spend-authority message digest
 
@@ -476,9 +434,7 @@ derives its nonce from random bytes, the validating key, and the message, but
 not from the signing key. If the random bytes were predictable, a single
 signature would reveal $\mathsf{rsk}$, and together with $\alpha$ it would
 reveal $\mathsf{ask}$. Because $T'$ depends on $\mathsf{rsk}$, a party that does
-not have the key cannot predict it, even when $T$ is predictable. The resulting
-signature verifies in the same way as any other
-$\mathsf{SpendAuthSig^{Orchard}}$ signature.
+not have the key cannot predict it, even when $T$ is predictable.
 
 Steps 1 to 6 require only the full viewing key and $\alpha$. Steps 7 to 9
 require $\mathsf{ask}$, $\alpha$, and $digest$. Implementations MAY perform the
@@ -529,12 +485,6 @@ signature. The verifier proceeds as follows, returning false if any step fails:
    false.
 8. Return true.
 
-Step 6 is cheaper than step 7, which allows a verifier to reject a damaged
-signature at a low cost. This order does not protect against an attacker, who
-can produce a valid $\sigma$ under its own $\mathsf{rk}$ together with an
-invalid $\pi$, and the verifier then has to perform step 7. The result is
-the same in either order.
-
 ## Receive-authority signatures
 
 ### Receive-authority parameters
@@ -566,8 +516,7 @@ The raw encoding of a receive-authority signature is the 65-byte string
 $\mathsf{version} \,\|\, \mathsf{LEBS2OSP}_{256}(\mathsf{repr}_{\mathbb{P}}(R)) \,\|\, \mathsf{I2LEOSP}_{256}(s)$.
 
 The text prefix of a receive-authority signature is the string `ZOrchRecvSig:`
-(see [Text encoding]). A parser of receive-authority signatures MUST reject the
-prefix `ZOrchAddrSig:` of a spend-authority signature.
+(see [Text encoding]).
 
 ### Receive-authority message digest
 
@@ -637,8 +586,7 @@ fails:
 A verifier MUST decide whether it requires spend authority or receive authority
 before it parses a signature. An interface that verifies signatures MUST take
 the required authority as an input, and MUST NOT accept a receive-authority
-signature where spend authority is required. A verifier that requires proof of
-spend authority or of control of funds MUST require a spend-authority signature.
+signature where spend authority is required.
 
 A verifier that shows a successful result of [Spend-authority verification]
 MUST describe it as proving control of spend authority for the Orchard Receiver.
@@ -663,13 +611,9 @@ refuses, the refusal MUST NOT reveal the reason. Otherwise a requester could
 send candidate addresses and learn which of them belong to one wallet, which
 would defeat diversifier unlinkability in practice.
 
-These requirements apply to both schemes. [Spend-authority signing] contains the
-additional requirements for a signing device of the spend-authority scheme.
-
 ## Application requirements
 
-A signature of either scheme does not provide freshness and is not bound to a
-context (see [Non-requirements for both schemes]). An application that requires
+An application that requires
 a signature for a single session or service, such as a sign-in, MUST include a
 challenge from the verifier and the name of the service in $msg$.
 
@@ -684,9 +628,6 @@ signature where it requires spend authority. With separate personalizations,
 lengths, and text prefixes, a signature of one scheme cannot be parsed as a
 signature of the other, and a downgrade is possible only if the verifier calls
 the wrong function.
-
-A spend-authority signature implies receive authority, because the spending key
-derives $\mathsf{ivk}$. The reverse is not true.
 
 ## Rationale for signing only the Orchard Receiver
 
@@ -721,9 +662,6 @@ columns and two lookup arguments, the proof is 4,224 bytes. For this reason the
 prototype of the circuit (see [Reference implementation]) arranges the same
 constraint equations in three advice columns and one lookup argument, with more
 rows, and its proof is 2,784 bytes.
-
-This layout is new circuit code, and it has not been audited as the Action
-circuit's gadgets have (see [Reference implementation]).
 
 ZIP 304 [^zip-0304] reuses the Sapling Spend circuit with a fake note in a
 one-leaf tree. As a result, all of its signatures for one address have the same
@@ -809,11 +747,6 @@ be proven with ZIP 311 [^zip-0311].
 
 ## Security analysis
 
-The two schemes are analyzed separately, and each analysis has its own
-assumptions: A1 to A5 for the spend-authority scheme, and B1 to B3 for the
-receive-authority scheme. This ZIP does not analyze a wallet that uses both
-schemes with keys derived from one spending key (see [Open issues]).
-
 ### Security analysis of the spend-authority scheme
 
 The scheme relies on the following assumptions, all of which Orchard already
@@ -874,12 +807,6 @@ This argument is incomplete. Three points remain open (see [Open issues]):
 * With split signing, the adversary can be the proving device, in which case it
   chooses $\alpha$ and the address. The argument then relies on the checks that
   the signing device performs in [Spend-authority signing].
-
-The argument shows why both parts are necessary. A party with the full viewing
-key knows $(\mathsf{ak}, \mathsf{nk}, \mathsf{rivk})$ and can produce $\pi$ for
-any $\mathsf{rk}$ that it chooses, but step 5 still requires $\mathsf{ask}$. A
-party with only the incoming viewing key cannot produce $\pi$, because step 3
-requires an opening of $\mathsf{ivk}$ under $\mathsf{Commit^{ivk}}$.
 
 **Non-malleability.** $digest$ covers $\mathsf{version}$, $coinType$,
 $\mathsf{addr}$, $\mathsf{rk}$, $\pi$, and $msg$. Changing any of them changes
@@ -984,33 +911,8 @@ A prototype of both schemes exists outside the upstream repositories. It is not
 a reference implementation, but the sizes in this ZIP were measured on it, and
 an upstream implementation is expected to reproduce it.
 
-The prototype of the Address signature circuit does not use the gadget
-implementations of the Action circuit. It has its own chip, with 15 gates and
-one lookup argument in three advice columns:
-
-* Each gate has the polynomial constraints of the corresponding gate of
-  `halo2_gadgets` 0.5.0 or of the Orchard `Commit^ivk` chip, with the cells in
-  different positions.
-* Range checks use the Sinsemilla generator table through the lookup argument of
-  the Sinsemilla gate, whereas the Action circuit uses a second lookup argument.
-* The incomplete additions of the variable-base scalar multiplication form a
-  single chain instead of the two parallel halves of the Action circuit.
-* The base of the variable-base scalar multiplication is constrained to equal the
-  primary input $\mathsf{g_d}$, as the anchored-base circuit version of
-  `halo2_gadgets` 0.5.0 does.
-
-This chip is new constraint code that has not been independently audited. The
-evidence for its correctness consists of tests that compare it with the same
-statement implemented with the audited gadgets, and tests that modify each
-witnessed cell.
-
-TBD: a machine-checked proof that the gates, the lookup, and the copy constraints
-imply the Address signature statement, with the gate polynomials connected to the
-pinned circuit description.
-
-A version 1 proof is 2,784 bytes, and the raw encoding of a spend-authority
-signature is 2,881 bytes. The raw encoding of a receive-authority signature is 65
-bytes.
+The circuit of the prototype is new constraint code that has not been
+independently audited.
 
 
 # Open issues
@@ -1023,8 +925,6 @@ Issues for both schemes:
 * Analyze a wallet that uses both schemes with keys derived from one spending
   key. The analyses in [Security analysis] consider each scheme separately.
 * Add test vectors.
-* Implement both schemes in the upstream `orchard` crate (see
-  [Reference implementation]).
 
 Issues for the spend-authority scheme:
 
