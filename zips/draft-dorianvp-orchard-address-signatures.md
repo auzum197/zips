@@ -59,10 +59,9 @@ Action statement's conditions. A signature is 2,881 bytes long.
 
 A receive-authority signature proves knowledge of the incoming viewing key for
 an address. It is a Schnorr signature using the address's diversified base
-$\mathsf{g_d}$ and public key $\mathsf{pk_d}$. A signature is 65 bytes long,
-does not require a circuit, and can be produced by a watch-only wallet. It does
-not prove spend authority, because anyone with the incoming viewing key can
-produce one.
+$\mathsf{g_d}$ and public key $\mathsf{pk_d}$. A signature is 65 bytes long and
+requires no zero-knowledge circuit. Because it needs only the incoming viewing
+key, a watch-only wallet can produce one, but it does not prove spend authority.
 
 
 # Motivation
@@ -76,9 +75,9 @@ Off-chain address proofs are useful in situations that do not involve a payment:
 signing in to a service, confirming a withdrawal address with an exchange,
 publishing a donation address with a verifiable link to a known identity, or
 signing a statement. Today, applications rely on workarounds such as an on-chain
-payment with a memo (which requires a fee, block confirmation, and on-chain
-footprint for every proof) or a signature from a transparent or unrelated key
-(which proves nothing about a shielded address).
+payment with a memo (which costs a fee, waits for block confirmation, and writes
+a transaction to the chain for every proof) or a signature from a transparent or
+unrelated key (which proves nothing about a shielded address).
 
 A viewing key cannot authorize spends and may be shared with watch-only wallets,
 auditors, or sync servers. Proving the ability to spend from an address requires
@@ -89,11 +88,11 @@ payment disclosures [^zip-0311].
 An off-chain proof about an address does not always need to show spend
 authority. Confirming that a recipient can receive funds, linking a later post
 to a published donation address, or binding a sign-in session to an address only
-requires receive authority. Requiring the spending key excludes watch-only
-wallets and servers that do not hold spending keys, and forces unnecessary access
-to cold storage. With a challenge included in the message, a receive-authority
-signature provides the same assurance as an on-chain memo challenge in 65 bytes
-off-chain.
+requires receive authority. Watch-only wallets and servers without spending keys
+cannot produce spend-authority signatures, and cold storage should not need to
+go online to confirm receipt capability. With a challenge included in the
+message, a receive-authority signature provides the same assurance as an
+on-chain memo challenge in 65 bytes off-chain.
 
 
 # Privacy Implications
@@ -135,9 +134,9 @@ learn from the responses which of them belong to the wallet. The wallet rules in
   signatures for different diversified addresses of one wallet are
   indistinguishable from signatures produced by different wallets.
 * **Scheme and domain separation:** A signature of one scheme cannot parse or
-  verify as a signature of the other scheme, and a valid signature cannot verify
-  for another network or version, or as a transaction spend authorization
-  signature.
+  verify as a signature of the other scheme. A valid signature also cannot
+  verify on a different network, under a different version, or as a transaction
+  spend authorization signature.
 * **Deployment:** Neither scheme requires a trusted setup or a consensus change.
   Receive-authority signing and verification do not require a zero-knowledge
   proof.
@@ -265,8 +264,8 @@ and Vesta curves [^protocol-pallasandvesta], as for the Action circuit. The
 verifying key for each $\mathsf{version}$ is determined by the circuit
 description of that version.
 
-TODO: pin the circuit description, a digest of the verifying key for version 1,
-and test vectors.
+TODO: pin the circuit description and a digest of the verifying key for
+version 1.
 
 ### Spend-authority signature encoding
 
@@ -471,45 +470,28 @@ signature where spend authority is required.
 
 A wallet MUST sign only for an address that its user selected or explicitly
 approved. It MUST NOT sign for a requester-supplied address without user
-approval, and any refusal MUST NOT reveal whether a supplied address belongs to
+approval. Any refusal MUST NOT reveal whether a supplied address belongs to
 the wallet.
+
+TODO: add test vectors for both schemes.
 
 
 # Rationale
 
 ## Spend-authority design
 
-Reusing the Orchard Action circuit with a synthetic note would avoid new circuit
-code, but the Action statement includes a 32-level Merkle path, note and value
-commitments, and a nullifier that an address signature does not use. A dedicated
-circuit keeps only the spend-authority and diversified-address-integrity
-conditions. Omitting the nullifier avoids ZIP 304's linkability across
-signatures for the same address [^zip-0304], and a distinct verifying key
-separates address proofs from transaction proofs. Because Halo 2 requires no
-trusted setup, deploying a dedicated circuit needs only a software update rather
-than a parameter ceremony.
+A dedicated circuit avoids both the unused constraints of the Orchard Action
+circuit (4,992 bytes for a single-Action proof [^orchard-crate]) and the
+linkable nullifier that ZIP 304 [^zip-0304] inherits from reusing the Sapling
+Spend circuit. Because Halo 2 IPA proof size depends primarily on column and
+polynomial-opening counts rather than rows, version 1 uses a narrow
+three-advice-column, one-lookup layout (2,784 bytes) instead of the Action
+circuit's 10-column, two-lookup gadgets (4,224 bytes). A machine-checked Lean 4
+soundness proof for this circuit is available separately [^lean-soundness].
 
-Halo 2 IPA proof size depends primarily on the number of columns and polynomial
-openings rather than on the number of rows. Implementing the two conditions with
-the Action circuit's 10-advice-column, two-lookup gadgets yields a 4,224-byte
-proof (compared with 4,992 bytes for a single-Action proof in the `orchard`
-crate [^orchard-crate]). Version 1 instead uses a narrow layout with three
-advice columns and one lookup argument, reducing the proof to 2,784 bytes. A
-machine-checked Lean 4 soundness proof for this narrow circuit is available
-separately [^lean-soundness].
-
-Because $\mathsf{d}$ is public, $\mathsf{g_d}$ can be computed outside the
-circuit without loss of privacy, avoiding an in-circuit hash-to-curve gadget.
-Keeping $msg$ outside the circuit avoids hashing arbitrary-length messages
-in-circuit. The RedPallas signature binds $msg$ and $\pi$ to $\mathsf{rk}$ via
-$digest$ (as in ZIP 304). Deriving $\mathsf{rk}$ from $\mathsf{ak}^{\mathbb{P}}$
-with a fresh $\alpha$ avoids exposing $\mathsf{ak}^{\mathbb{P}}$, which is
-shared across all diversified addresses of a wallet.
-
-Keeping the $\mathsf{ivk} = \bot$ case in Diversified address integrity matches
-the Action statement, allowing incomplete point addition and reuse of the
-Sinsemilla security analysis [^protocol-sinsemillasecurity]. The case
-$\mathsf{ivk} = 0$ is already excluded because $\mathsf{pk_d} \neq \mathcal{O}_{\mathbb{P}}$.
+Keeping the $\mathsf{ivk} = \bot$ branch in Diversified address integrity
+matches the Action statement, allowing incomplete point addition and reuse of
+the Sinsemilla security analysis [^protocol-sinsemillasecurity].
 
 Hedging the RedPallas signing randomizer $T'$ with $\mathsf{rsk}$ and $digest$
 prevents a predictable RNG from leaking $\mathsf{rsk}$ (and $\mathsf{ask}$
@@ -538,11 +520,11 @@ with adversary-chosen randomizers [^protocol-abstractsigrerand], binding of
 $\mathsf{Commit^{ivk}}$ [^protocol-concretesinsemillacommit], and collision
 resistance of BLAKE2b-256. Covering $\mathsf{version}$, $\mathsf{addr}$,
 $\mathsf{rk}$, $\pi$, and $msg$ in $digest$, together with strong unforgeability
-of RedPallas, prevents signature malleability. Distinct BLAKE2b personalizations
-(`ZOrchAddrSig` with $coinType$) provide domain separation from ZIP 244
-[^zip-0244] transaction digests and across networks, while the dedicated
-verifying key separates address proofs from Orchard Action proofs. Two aspects
-of the formal unforgeability argument remain open for independent review: Halo 2
+of RedPallas, prevents signature malleability. The `ZOrchAddrSig`
+personalization separates message digests from ZIP 244 [^zip-0244] transaction
+digests, and its $coinType$ suffix separates networks. The dedicated verifying
+key separates address proofs from Orchard Action proofs. Two aspects of the
+formal unforgeability argument remain open for independent review: Halo 2
 simulation extractability in the presence of honest proofs, and strong
 unforgeability under negated keys $-\mathsf{ak}^{\mathbb{P}}$ (since
 $\mathsf{Commit^{ivk}}$ commits only to the $x$-coordinate
@@ -555,15 +537,15 @@ behavior of $H^*$ and $\mathsf{DiversifyHash^{Orchard}}$, and collision
 resistance of BLAKE2b-256. Requiring a canonical encoding of $R$ and
 $s < r_{\mathbb{P}}$, together with binding $R$, $\mathsf{addr}$, and $digest$
 in $c$, prevents malleability. Separate raw lengths and text prefixes prevent
-cross-scheme parsing, and distinct personalizations (`ZOrchRecvSig` with
-$coinType$, `ZcashRecvSigHash`) separate receive-authority signatures from
-spend-authority signatures, RedPallas [^protocol-concretereddsa], and other
-networks. $\mathsf{ivk}$ is also the $\mathsf{KA^{Orchard}}$ note-decryption key
-[^protocol-concreteorchardkeyagreement]. Receive-authority signatures do not
-weaken key agreement because they can be simulated without $\mathsf{ivk}$.
-Unforgeability in the presence of a decryption oracle (under a gap
-discrete-logarithm assumption with varying bases $\mathsf{g_d}$) remains open
-for independent review.
+cross-scheme parsing. The `ZOrchRecvSig` personalization separates message
+digests from spend-authority digests, and its $coinType$ suffix separates
+networks. The `ZcashRecvSigHash` personalization separates $H^*$ from RedPallas
+[^protocol-concretereddsa]. $\mathsf{ivk}$ is also the $\mathsf{KA^{Orchard}}$
+note-decryption key [^protocol-concreteorchardkeyagreement]. Receive-authority
+signatures do not weaken key agreement because they can be simulated without
+$\mathsf{ivk}$. Unforgeability in the presence of a decryption oracle (under a
+gap discrete-logarithm assumption with varying bases $\mathsf{g_d}$) remains
+open for independent review.
 
 ### Combined use
 
